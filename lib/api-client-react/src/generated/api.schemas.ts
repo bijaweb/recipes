@@ -107,6 +107,8 @@ export interface IngredientDraft {
 export interface RecipeDraft {
   name: string;
   category: string;
+  /** Dessert (true) or meal (false); the parser's best guess. */
+  isDessert?: boolean;
   yieldText: string;
   yieldServings?: number;
   ingredients: IngredientDraft[];
@@ -123,7 +125,7 @@ export interface ParseRecipeResponse {
 
 export type CreateRecipeInput = RecipeDraft & {
   utensils?: string[];
-  isDessert?: boolean;
+  isDessert: boolean;
 };
 
 export interface SuccessResponse {
@@ -132,67 +134,6 @@ export interface SuccessResponse {
 
 export interface ErrorResponse {
   error: string;
-}
-
-export interface PlannerProtein {
-  familyKey: string;
-  label: string;
-  icon: string;
-  recipeCount: number;
-  avgRating?: number;
-}
-
-export interface PlannerProteinListResponse {
-  proteins: PlannerProtein[];
-}
-
-export interface PlannerPairingItem {
-  name: string;
-  recipeCount: number;
-  weightedScore?: number;
-}
-
-export interface PlannerPairingsResponse {
-  familyKey: string;
-  sauces: PlannerPairingItem[];
-  veg: PlannerPairingItem[];
-  carbs: PlannerPairingItem[];
-  cuisines: PlannerPairingItem[];
-}
-
-export interface BuildPlannerRecipeInput {
-  familyKey: string;
-  proteinLabel: string;
-  sauce: string;
-  veg: string;
-  carb: string;
-  cuisine?: string;
-  servings?: number;
-}
-
-export interface MealPlanEntry {
-  id: string;
-  date: string;
-  sortOrder: number;
-  recipe: RecipeSummary;
-}
-
-export interface MealPlanListResponse {
-  entries: MealPlanEntry[];
-}
-
-export interface MealPlanEntryResponse {
-  entry: MealPlanEntry;
-}
-
-export interface AddMealPlanEntryInput {
-  date: string;
-  recipeId: string;
-}
-
-export interface MoveMealPlanEntryInput {
-  date: string;
-  sortOrder?: number;
 }
 
 export interface NightModeSettings {
@@ -219,15 +160,5 @@ export type ListIngredientCatalogParams = {
 q?: string;
 limit?: number;
 offset?: number;
-};
-
-export type GetPlannerPairingsParams = {
-familyKey: string;
-cuisine?: string;
-};
-
-export type ListMealPlanParams = {
-from: string;
-to: string;
 };
 

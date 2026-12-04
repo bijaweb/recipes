@@ -10,6 +10,8 @@ import type { IngredientDraft } from './ingredientDraft';
 export interface RecipeDraft {
   name: string;
   category: string;
+  /** Dessert (true) or meal (false); the parser's best guess. */
+  isDessert?: boolean;
   yieldText: string;
   yieldServings?: number;
   ingredients: IngredientDraft[];
