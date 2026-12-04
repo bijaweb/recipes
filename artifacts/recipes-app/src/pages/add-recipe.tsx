@@ -16,6 +16,7 @@ import {
   type IngredientDraft,
 } from '@workspace/api-client-react';
 import { UNIT_LABELS } from '@/lib/units';
+import { cn } from '@/lib/utils';
 
 const emptyIngredient: IngredientDraft = { amountText: '', product: '', notes: '' };
 
@@ -27,6 +28,9 @@ export default function AddRecipe() {
   const [name, setName] = useState('');
   const [category, setCategory] = useState('');
   const [yieldText, setYieldText] = useState('');
+  // No default: every new recipe is placed under Dessert or Meals on purpose
+  // (they all used to land in Meals). Parsing fills in Claude's guess.
+  const [isDessert, setIsDessert] = useState<boolean | null>(null);
   const [ingredients, setIngredients] = useState<IngredientDraft[]>([{ ...emptyIngredient }]);
   const [steps, setSteps] = useState<string[]>(['']);
 
@@ -36,12 +40,14 @@ export default function AddRecipe() {
   const applyDraft = (draft: {
     name: string;
     category: string;
+    isDessert?: boolean;
     yieldText: string;
     ingredients: IngredientDraft[];
     steps: string[];
   }) => {
     setName(draft.name);
     setCategory(draft.category);
+    if (draft.isDessert != null) setIsDessert(draft.isDessert);
     setYieldText(draft.yieldText);
     setIngredients(draft.ingredients.length ? draft.ingredients : [{ ...emptyIngredient }]);
     setSteps(draft.steps.length ? draft.steps : ['']);
@@ -67,6 +73,10 @@ export default function AddRecipe() {
       toast({ description: 'Give the recipe a name first.', variant: 'destructive' });
       return;
     }
+    if (isDessert === null) {
+      toast({ description: 'Choose Dessert or Meal first.', variant: 'destructive' });
+      return;
+    }
     const cleanIngredients = ingredients
       .filter((ing) => ing.amountText.trim() || ing.product.trim())
       .map((ing) => ({ ...ing, notes: ing.notes ?? '' }));
@@ -77,6 +87,7 @@ export default function AddRecipe() {
         data: {
           name: name.trim(),
           category: category.trim(),
+          isDessert,
           yieldText: yieldText.trim(),
           ingredients: cleanIngredients,
           steps: cleanSteps,
@@ -128,6 +139,32 @@ export default function AddRecipe() {
 
         <Card className="space-y-3 p-4">
           <h2 className="font-serif text-lg">Details</h2>
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-muted-foreground">Type</label>
+            <div className="flex gap-2">
+              {(
+                [
+                  ['Dessert', true],
+                  ['Meal', false],
+                ] as const
+              ).map(([label, val]) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => setIsDessert(val)}
+                  aria-pressed={isDessert === val}
+                  className={cn(
+                    'flex-1 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors',
+                    isDessert === val
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-border bg-card text-muted-foreground hover:bg-muted/50',
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="space-y-1">
             <label className="text-xs font-semibold text-muted-foreground">Name</label>
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Recipe name" />

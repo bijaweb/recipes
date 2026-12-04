@@ -3,11 +3,8 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod/v4";
 
 const MODEL = "claude-opus-5";
-// Recipe generation is latency-sensitive (the user waits on it live) and
-// Sonnet-tier models generally run at meaningfully higher raw output
-// throughput than Opus-tier -- tried by explicit user request after
-// Fast Mode turned out to be unavailable on this account (0 rate limit).
-const PLANNER_MODEL = "claude-sonnet-5";
+// Used by the bulk import scripts that write recipes from ingredient lists.
+const RECIPE_WRITER_MODEL = "claude-sonnet-5";
 
 const IngredientDraftSchema = z.object({
   amountText: z.string().describe("The amount exactly as written, e.g. '2 1/2 cups' or 'to taste'."),
@@ -26,6 +23,9 @@ const IngredientDraftSchema = z.object({
 const RecipeDraftSchema = z.object({
   name: z.string().describe("The recipe's title."),
   category: z.string().describe("A short category such as 'Dessert', 'Bread', or 'Sauce'; empty string if unclear."),
+  isDessert: z
+    .boolean()
+    .describe("true for desserts and sweet pastries, cakes, cookies, ice cream and sweet sauces; false for meals, sides, savory bakes and everything else."),
   yieldText: z.string().describe("Yield or servings as written, e.g. '4 servings' or '1 dozen'; empty string if not stated."),
   yieldServings: z.number().optional().describe("A numeric serving count, only if one can be parsed from yieldText."),
   ingredients: z.array(IngredientDraftSchema),
@@ -56,77 +56,6 @@ export async function parseRecipeText(text: string): Promise<RecipeDraft> {
       "never invent ingredients, amounts, or steps that aren't there. Preserve the original wording of steps and " +
       "ingredient names; only normalize the amount/unit fields.",
     messages: [{ role: "user", content: `Extract this recipe:\n\n${text}` }],
-  });
-
-  const parsed = response.parsed_output;
-  if (!parsed) {
-    throw new Error("Claude did not return a parseable recipe.");
-  }
-  return parsed;
-}
-
-// Generates a brand-new, complete recipe centered on a protein/sauce/
-// vegetable/carb combo the planner suggested -- with real ingredient
-// quantities scaled to servings, and numbered steps that name the actual
-// technique and timing for each component. Never reuses another source's
-// recipe text; this is written from scratch by the model, which is also
-// why it's the planner's answer to "just a title, not a full recipe."
-export async function generatePlannerRecipe(input: {
-  proteinLabel: string;
-  sauce: string;
-  veg: string;
-  carb: string;
-  cuisine?: string;
-  servings?: number;
-}): Promise<RecipeDraft> {
-  const servings = input.servings ?? 4;
-  const cuisineNote = input.cuisine ? ` with a ${input.cuisine} flair` : "";
-
-  // The instruction text below never varies between calls -- only the
-  // user message does -- so it's cached (Claude Opus 5's minimum cacheable
-  // prefix is 512 tokens; this block clears that comfortably). After the
-  // first call, repeat builds within the cache's 5-minute window skip
-  // reprocessing this whole block, cutting time-to-first-token and cost on
-  // the ~90% of input tokens it accounts for.
-  const SYSTEM_PROMPT =
-    "You are a home-cooking recipe developer. Write one complete, realistic recipe built around the given " +
-    "protein, sauce, vegetable, and carb components. Include real, specific ingredient quantities scaled to " +
-    "the requested serving count (round to sensible kitchen amounts), and detailed numbered steps that name " +
-    "the actual cooking technique and timing for each component -- how the protein is seared/roasted/braised " +
-    "and for how long and at what heat, how the sauce is made, how the vegetable is cooked, how the carb is " +
-    "prepared -- not just a restatement of the four component names. You may add reasonable supporting " +
-    "ingredients (oil, aromatics, salt, pepper, acid, herbs) that a real recipe for this dish would need, but " +
-    "the given protein/sauce/veg/carb must remain the centerpiece of their respective role. Write this recipe " +
-    "from scratch -- never reproduce another company's or publication's exact recipe text.\n\n" +
-    "Unit selection is an absolute rule, not a preference: 'ml' and 'l' may ONLY be used for something " +
-    "that is actually poured as a liquid in real quantity -- stock, milk, wine, water, oil, vinegar, " +
-    "cream, juice. Every solid, powdered, or granular ingredient gets a weight or count unit instead, " +
-    "with NO exceptions for small quantities: kosher salt, table salt, brown sugar, granulated sugar, " +
-    "cornstarch, flour, baking soda, baking powder, and spices are never 'ml' or 'l', full stop -- prefer " +
-    "'g' for these (e.g. '3 g kosher salt', '15 g brown sugar', '6 g cornstarch'), or 'tsp'/'tbsp' only " +
-    "when a measuring spoon is genuinely the more natural real-world measure (a pinch of cinnamon, a " +
-    "capful of extract). Butter and other solid fats get 'tbsp', 'g', or 'oz' -- never 'ml'. Ingredients " +
-    "normally weighed (meat, cheese, produce) get 'g', 'kg', 'oz', or 'lb'; discrete items get 'each' " +
-    "(eggs, garlic cloves, chiles). Before writing any ingredient's unit, ask: 'would this ever actually " +
-    "be poured from a liquid measuring cup?' -- if the honest answer is no, the unit cannot be 'ml' or 'l', " +
-    "regardless of how small the amount is.";
-
-  const response = await getClient().messages.parse({
-    model: PLANNER_MODEL,
-    max_tokens: 4096,
-    output_config: { effort: "medium", format: zodOutputFormat(RecipeDraftSchema) },
-    system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
-    messages: [
-      {
-        role: "user",
-        content:
-          `Build a recipe for ${servings} servings${cuisineNote}, centered on:\n` +
-          `- Protein: ${input.proteinLabel}\n` +
-          `- Sauce: ${input.sauce}\n` +
-          `- Vegetable: ${input.veg}\n` +
-          `- Carb: ${input.carb}`,
-      },
-    ],
   });
 
   const parsed = response.parsed_output;
@@ -182,7 +111,7 @@ export async function generateRecipeFromIngredients(input: {
     (input.servingsHint ? `\nStated serving size: ${input.servingsHint}` : "") +
     (input.cuisineHint ? `\nCuisine: ${input.cuisineHint}` : "");
   const response = await getClient().messages.parse({
-    model: PLANNER_MODEL,
+    model: RECIPE_WRITER_MODEL,
     max_tokens: 4096,
     output_config: { effort: "medium", format: zodOutputFormat(RecipeDraftSchema) },
     system: [{ type: "text", text: INGREDIENT_TO_RECIPE_SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],

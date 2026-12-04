@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useLocation, useRoute } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
-import { format, addDays } from 'date-fns';
 import { ArrowLeft, Loader2, Minus, Pencil, Plus, Star, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -14,15 +13,11 @@ import {
   useAddFavorite,
   useRemoveFavorite,
   useUpdateRecipe,
-  useListMealPlan,
-  useAddMealPlanEntry,
-  useRemoveMealPlanEntry,
   getListFavoritesQueryKey,
   getGetSearchShortcutsQueryKey,
   getGetRecipeQueryKey,
   getListCategoriesQueryKey,
   getSearchRecipesQueryKey,
-  getListMealPlanQueryKey,
   type IngredientDraft,
 } from '@workspace/api-client-react';
 import { convertAmount, formatAmount, unitLabel, UNIT_LABELS, type UnitSystem } from '@/lib/units';
@@ -31,91 +26,7 @@ import { cn } from '@/lib/utils';
 
 const SCALES = [0.5, 1, 2, 3, 4];
 const PERSON_OPTIONS = [2, 4, 6, 8];
-// Kept one shorter than the calendar's own 7-day window so every day
-// offered here (tomorrow through +6) is guaranteed to fall inside the
-// Planner's default "This Week" view (today through +6) with no navigation.
-const PLANNER_DAYS = 6;
 const emptyIngredient: IngredientDraft = { amountText: '', product: '', notes: '' };
-
-function DayStrip({ recipeId }: { recipeId: string }) {
-  const qc = useQueryClient();
-  const today = new Date();
-  // Starts tomorrow -- today's meal is already decided by the time you're
-  // browsing a recipe, so it isn't a plannable slot here.
-  const days = Array.from({ length: PLANNER_DAYS }, (_, i) => addDays(today, i + 1));
-  const params = { from: format(days[0], 'yyyy-MM-dd'), to: format(days[days.length - 1], 'yyyy-MM-dd') };
-  const planQuery = useListMealPlan(params, { query: { queryKey: getListMealPlanQueryKey(params) } });
-  const addEntry = useAddMealPlanEntry();
-  const removeEntry = useRemoveMealPlanEntry();
-
-  const allEntries = planQuery.data?.entries ?? [];
-  const entryIdByDate = new Map(
-    allEntries.filter((e) => e.recipe.id === recipeId).map((e) => [e.date, e.id]),
-  );
-  // A day already holding a different recipe is off-limits here -- one
-  // recipe per day -- so it can't be silently overwritten by picking it.
-  const takenByOtherDate = new Set(
-    allEntries.filter((e) => e.recipe.id !== recipeId).map((e) => e.date),
-  );
-  const pending = addEntry.isPending || removeEntry.isPending;
-
-  const invalidate = () => void qc.invalidateQueries({ queryKey: getListMealPlanQueryKey(params) });
-
-  // Only one day (within this strip's visible range) can hold this recipe
-  // at a time -- picking a new day moves it rather than adding a second
-  // slot; tapping the already-picked day clears it.
-  const toggle = (dateStr: string) => {
-    const existingId = entryIdByDate.get(dateStr);
-    if (existingId) {
-      removeEntry.mutate({ id: existingId }, { onSuccess: invalidate });
-      return;
-    }
-    const otherEntry = [...entryIdByDate.entries()].find(([otherDate]) => otherDate !== dateStr);
-    if (otherEntry) {
-      removeEntry.mutate(
-        { id: otherEntry[1] },
-        { onSuccess: () => addEntry.mutate({ data: { date: dateStr, recipeId } }, { onSuccess: invalidate }) },
-      );
-    } else {
-      addEntry.mutate({ data: { date: dateStr, recipeId } }, { onSuccess: invalidate });
-    }
-  };
-
-  return (
-    <div className="flex gap-1.5">
-      {days.map((d) => {
-        const dateStr = format(d, 'yyyy-MM-dd');
-        const isPlanned = entryIdByDate.has(dateStr);
-        const isTaken = takenByOtherDate.has(dateStr);
-        return (
-          <button
-            key={dateStr}
-            type="button"
-            disabled={pending || isTaken}
-            onClick={() => toggle(dateStr)}
-            aria-label={
-              isTaken
-                ? `${format(d, 'EEEE, MMM d')} already has a recipe planned`
-                : `${isPlanned ? 'Remove from' : 'Add to'} ${format(d, 'EEEE, MMM d')}`
-            }
-            aria-pressed={isPlanned}
-            title={isTaken ? 'Already has a recipe planned' : undefined}
-            className={cn(
-              'flex aspect-square flex-1 items-center justify-center rounded-full border text-sm font-bold transition-colors disabled:opacity-60',
-              isPlanned
-                ? 'border-primary bg-primary text-primary-foreground'
-                : isTaken
-                  ? 'border-border bg-muted text-muted-foreground/50 cursor-not-allowed'
-                  : 'border-border bg-card text-muted-foreground hover:bg-muted',
-            )}
-          >
-            {format(d, 'EEEEE')}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 export default function RecipeDetail() {
   const [, params] = useRoute('/recipe/:slug');
@@ -403,10 +314,20 @@ export default function RecipeDetail() {
 
         {recipe && !isEditing && (
           <>
-            {!recipe.isDessert && <DayStrip recipeId={recipe.id} />}
-
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{recipe.category}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={cn(
+                    'rounded-md px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide',
+                    recipe.isDessert ? 'bg-accent/15 text-accent' : 'bg-primary/10 text-primary',
+                  )}
+                >
+                  {recipe.isDessert ? 'Dessert' : 'Meal'}
+                </span>
+                {recipe.category && (
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{recipe.category}</p>
+                )}
+              </div>
               <h1 className="font-serif text-3xl">{recipe.name}</h1>
               {recipe.sourceSheet !== 'planner' && recipe.yieldText && (
                 <p className="mt-1 text-sm text-muted-foreground">Yield: {recipe.yieldText}</p>
