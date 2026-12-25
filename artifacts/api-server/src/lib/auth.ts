@@ -39,7 +39,7 @@ export async function verifyGoogleCredential(credential: string): Promise<Google
     audience: GOOGLE_CLIENT_ID,
   });
   const payload = ticket.getPayload();
-  if (!payload?.sub || !payload.email) {
+  if (!payload?.sub || !payload.email || !payload.email_verified) {
     throw new Error("Google credential did not include the expected profile fields");
   }
 

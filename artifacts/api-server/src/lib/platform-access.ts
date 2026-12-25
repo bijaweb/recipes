@@ -67,6 +67,39 @@ export async function getPlatformAppMenu(email: string): Promise<{ isAdmin: bool
   };
 }
 
+// An app an admin opened (bijacorp.com, Manage apps, "Require approval" off)
+// lets any Google account in: the platform's app_join() gives it to them, and
+// does nothing for a closed app or someone who was removed. Always followed by
+// the usual hasPlatformAccess() check. Never blocks sign-in by failing.
+export async function joinIfOpen(
+  identity: { googleId: string; email: string; name?: string; picture?: string },
+  userAgent: string | undefined,
+): Promise<void> {
+  try {
+    await db.execute(sql`
+      SELECT app_join(${identity.email}::text, ${identity.googleId}::text, ${identity.name ?? null}::text,
+                      ${identity.picture ?? null}::text, ${PLATFORM_APP_URL}::text, ${userAgent ?? null}::text)
+    `);
+  } catch (err) {
+    console.error("app_join", err instanceof Error ? err.message : err);
+  }
+}
+
+// Adds a line to the platform's connection log (bijacorp.com, Connections).
+export async function logConnection(
+  email: string,
+  kind: "signin" | "visit" | "refused",
+  userAgent: string | undefined,
+): Promise<void> {
+  try {
+    await db.execute(sql`
+      SELECT log_connection(${email}::text, ${PLATFORM_APP_URL}::text, ${kind}::text, ${userAgent ?? null}::text)
+    `);
+  } catch (err) {
+    console.error("log_connection", err instanceof Error ? err.message : err);
+  }
+}
+
 // Reads the platform's own preferred display name for this email, if the
 // user has set one in Account Settings ("Call me by"). Returns null when
 // unset so callers can fall back to this app's own Google-derived name.

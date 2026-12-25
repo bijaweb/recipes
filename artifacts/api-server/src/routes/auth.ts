@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { db, usersTable } from "@workspace/db";
 import { SignInWithGoogleBody, SignInWithGoogleResponse, GetCurrentUserResponse } from "@workspace/api-zod";
 import { signAppToken, verifyGoogleCredential } from "../lib/auth";
-import { hasPlatformAccess } from "../lib/platform-access";
+import { hasPlatformAccess, joinIfOpen, logConnection } from "../lib/platform-access";
 import { buildUserPayload } from "../lib/user-response";
 import { requireAuth } from "../middlewares/require-auth";
 
@@ -24,7 +24,10 @@ router.post("/auth/google", async (req, res): Promise<void> => {
     return;
   }
 
+  const userAgent = req.get("user-agent");
+  await joinIfOpen(identity, userAgent);
   if (!(await hasPlatformAccess(identity.email))) {
+    await logConnection(identity.email, "refused", userAgent);
     res.status(403).json({
       error: "You don't have access to this app yet. Ask an admin to grant access on the platform.",
     });
@@ -50,6 +53,8 @@ router.post("/auth/google", async (req, res): Promise<void> => {
     .returning();
 
 
+  await logConnection(user.email, "signin", userAgent);
+
   const token = signAppToken({ id: user.id, email: user.email });
 
   res.json(
@@ -67,6 +72,8 @@ router.get("/auth/me", requireAuth, async (req, res): Promise<void> => {
     res.status(404).json({ error: "User not found" });
     return;
   }
+
+  await logConnection(user.email, "visit", req.get("user-agent"));
 
   res.json(GetCurrentUserResponse.parse(await buildUserPayload(user)));
 });
