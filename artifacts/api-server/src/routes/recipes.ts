@@ -366,7 +366,7 @@ router.put("/categories/:category", requireAuth, async (req, res): Promise<void>
   res.json(RenameCategoryResponse.parse({ success: true }));
 });
 
-router.delete("/recipes/:recipeId/delete", requireAuth, async (req, res): Promise<void> => {
+router.delete("/recipes/:recipeId/delete", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const recipeId = Number(req.params.recipeId);
   if (!Number.isInteger(recipeId)) {
     res.status(400).json({ error: "Invalid recipe id" });

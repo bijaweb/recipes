@@ -40,7 +40,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   next();
 }
 
-// Run after requireAuth. Gates recipe editing to the platform admin(s)
+// Run after requireAuth. Gates recipe editing and deleting to the platform admin(s)
 // rather than every signed-in user with recipe access.
 export async function requireAdmin(req: Request, res: Response, next: NextFunction): Promise<void> {
   if (!(await isPlatformAdmin(req.user!.email))) {

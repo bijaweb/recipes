@@ -5,6 +5,7 @@ import { ArrowLeft, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { useAuth } from '@/hooks/use-auth';
 import {
   useSearchRecipes,
   useDeleteRecipe,
@@ -47,6 +48,7 @@ function RecipeManageRow({ id, name, category }: { id: string; name: string; cat
 }
 
 export default function SettingsRecipes() {
+  const { user } = useAuth();
   const [, navigate] = useLocation();
   const [recipeSearch, setRecipeSearch] = useState('');
   const params = useMemo(() => ({ q: recipeSearch.trim() || undefined }), [recipeSearch]);
@@ -63,6 +65,9 @@ export default function SettingsRecipes() {
       </header>
 
       <div className="mx-auto max-w-[640px] px-4 py-4">
+        {!user?.isAdmin ? (
+          <p className="text-sm text-muted-foreground">Only admins can delete recipes.</p>
+        ) : (
         <Card className="p-4">
           <p className="mb-3 text-xs text-muted-foreground">Delete a recipe permanently.</p>
           <Input
@@ -78,6 +83,7 @@ export default function SettingsRecipes() {
             ))}
           </div>
         </Card>
+        )}
       </div>
     </div>
   );
